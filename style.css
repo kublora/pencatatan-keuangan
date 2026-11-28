@@ -58,3 +58,5 @@ body { background: #f5f6e8; color: #1d2b24; }
 .entry-matrix tfoot td, .entry-matrix tfoot th { background: #e8edc8; }
 .entry-matrix thead th { vertical-align: middle; white-space: normal; }
 @media (max-width: 576px) { .entry-matrix .sticky-indicator { min-width: 150px; max-width: 180px; } }
+
+.cell-changed { background: #fff3b0 !important; border-color: #D1A505 !important; }

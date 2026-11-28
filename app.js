@@ -1,4 +1,4 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwtXDfPXHqxXqqTXcxQy2VZ9TN-KXiQvLKCa6JaSasqTEMkNsFY_lg1IEMzkfP1D5kImg/exec';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbweax6EHJM-8kAe1k4ilZkLLJrSInRaA7_vdiazQzXQmi3WSWJJbvrR2fI8b_bAf83gqg/exec';
 
 const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const WILAYAH = ['Utara', 'Selatan', 'Timur', 'Barat1', 'Barat2', 'Barat3'];
@@ -122,7 +122,7 @@ $('loginForm').onsubmit = e => {
 
 function logout(silent) {
   if (!silent && S.token) api('logout').catch(() => {});
-  S.token = null; S.user = null; S.master = []; S.desa = []; S.exDetail = S.ex = null; S.df = S.ef = S.rf = S.fm = S.gf = null;
+  S.token = null; S.user = null; S.master = []; S.desa = []; S.exDetail = S.ex = null; S.df = S.ef = S.rf = S.fm = S.gf = S.lp = null;
   sessionStorage.clear(); clearInterval(S.clk); start();
   if (silent) toast('Sesi berakhir, silakan login kembali', 'warning');
 }
@@ -134,8 +134,8 @@ function start() {
   if (!S.user) return;
   $('who').textContent = S.user.nama_lengkap + (S.user.nama_desa ? ' · ' + S.user.nama_desa : '');
   const r = S.user.role;
-  const tabs = r === 'operator_desa' ? ['Dashboard', 'Entry'] : r === 'admin_kabupaten' ? ['Dashboard', 'Rekap', 'Master Rincian', 'Master Kelompok', 'Manajemen Akun'] : ['Dashboard', 'Rekap'];
-  const IC = { Dashboard: '📊', Entry: '📝', Rekap: '📑', 'Master Rincian': '🗂️', 'Master Kelompok': '🧩', 'Manajemen Akun': '👥' };
+  const tabs = r === 'operator_desa' ? ['Laporan', 'Dashboard'] : r === 'admin_kabupaten' ? ['Dashboard', 'Rekap', 'Laporan', 'Master Rincian', 'Master Kelompok', 'Manajemen Akun'] : ['Dashboard', 'Rekap'];
+  const IC = { Dashboard: '📊', Laporan: '📝', Rekap: '📑', 'Master Rincian': '🗂️', 'Master Kelompok': '🧩', 'Manajemen Akun': '👥' };
   $('tabs').innerHTML = tabs.map(t => `<li class="nav-item"><a class="nav-link" href="#" data-t="${t}" title="${t}"><span class="ic">${IC[t]}</span><span class="tx">${t}</span></a></li>`).join('');
   go(tabs[0]);
 }
@@ -144,7 +144,7 @@ $('tabs').onclick = e => { const a = e.target.closest('[data-t]'); if (a) { e.pr
 function go(t) {
   clearInterval(S.clk); $('ttl').textContent = t; document.body.classList.remove('open');
   document.querySelectorAll('#tabs .nav-link').forEach(a => a.classList.toggle('active', a.dataset.t === t));
-  run({ Dashboard: vDash, Entry: vEntry, Rekap: vRekap, 'Master Rincian': vMaster, 'Master Kelompok': vGroups, 'Manajemen Akun': vUsers }[t]);
+  run({ Dashboard: vDash, Laporan: vLaporan, Rekap: vRekap, 'Master Rincian': vMaster, 'Master Kelompok': vGroups, 'Manajemen Akun': vUsers }[t]);
 }
 
 // ---------- 1. Dashboard ----------
@@ -165,44 +165,74 @@ async function vDash() {
   bind(['fb', 'ft', 'fr', 'fd'], () => { f.b = +$('fb').value; f.t = +$('ft').value; if ($('fr')) f.r = $('fr').value; if ($('fd')) f.d = $('fd').value; run(vDash); });
 }
 
-// ---------- 2. Entry (Operator Desa) ----------
-async function vEntry() {
-  const n = now(), f = S.ef || (S.ef = { b: n.b, t: n.t });
-  const [d, matrix] = await Promise.all([
-    api('getEntryList', { bulan: f.b, tahun: f.t }),
-    api('getRekapKelompok', { bulan: f.b, tahun: f.t })
-  ]);
-  if (!matrix.kelompok.some(k => String(k.kelompok_id) === String(S.entryGroup))) S.entryGroup = '';
-  const groupId = S.entryGroup || '';
-  const chosen = matrix.kelompok.find(g => String(g.kelompok_id) === groupId);
-  const focus = filteredGroupMatrix(matrix, groupId);
-  const rows = groupId ? d.transaksi.filter(t => String(t.kelompok_id || '__lama__') === groupId) : d.transaksi;
-  S.entryTransactions = d.transaksi;
-  const title = chosen ? `Kelompok ${chosen.nama_kelompok} — Wilayah ${S.user.nama_desa}` : `Seluruh Kelompok — Wilayah ${S.user.nama_desa}`;
-  const summary = { total: focus.ringkasan.total, jumlah_transaksi: rows.length };
-  S.ex = matrixExport(focus, 'Matriks ' + title, f,
-    `Matriks_${S.user.nama_desa}_${groupId || 'Semua'}_${f.t}-${f.b}`, d.penandatangan);
-  S.exDetail = {
-    title: 'Laporan Detail ' + title, sub: per(f.b, f.t),
-    head: ['Periode', 'Kelompok', 'Rincian', 'Nominal'],
-    body: rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, nmGroup(t), t.nama_rincian, t.nominal]),
-    foot: [['', '', 'Grand Total', summary.total]], signer: d.penandatangan,
-    fn: `Detail_${S.user.nama_desa}_${groupId || 'Semua'}_${f.t}-${f.b}`
+// ---------- 2. Laporan Bulanan (Operator & Admin): input + koreksi satu kesatuan ----------
+async function vLaporan() {
+  const adm = S.user.role === 'admin_kabupaten', n = now(), f = S.lp || (S.lp = { b: n.b, t: n.t, d: '' });
+  if (adm && !f.d) f.d = WILAYAH[0];
+  const d = await api('getLaporanBulan', { bulan: f.b, tahun: f.t, nama_desa: f.d });
+  const cell = {}; d.cells.forEach(c => cell[c.kelompok_id + ':' + c.rincian_id] = c);
+  const ada = d.ada, edit = d.boleh_simpan, sg = d.penandatangan, label = per(f.b, f.t), mx = reportMatrix(d, cell);
+  const names = {}; d.kelompok.forEach(k => names['g' + k.kelompok_id] = k.nama_kelompok); d.rincian.forEach(m => names['r' + m.rincian_id] = m.nama_rincian);
+  const ready = d.kelompok.length && d.rincian.length;
+  S.exDetail = null;
+  S.ex = ada ? matrixExport(mx, 'Laporan ' + d.nama_desa, f, `Laporan_${d.nama_desa}_${f.t}-${f.b}`, sg) : null;
+  const banner = !ada ? `<div class="alert alert-warning py-2">Laporan <b>${label}</b> belum diisi.</div>`
+    : edit ? `<div class="alert alert-success py-2">Laporan <b>${label}</b> sudah tersimpan${sg ? ' (' + esc(sg.timestamp_input) + ')' : ''}. ${adm ? 'Sebagai admin, Anda dapat mengoreksi kapan saja.' : 'Anda bisa mengoreksi langsung di tabel ini sampai akhir ' + lastEditLabel(f.b, f.t) + '.'}</div>`
+    : `<div class="alert alert-secondary py-2">🔒 Laporan <b>${label}</b> sudah melewati batas koreksi (2 bulan ke belakang). Hubungi Admin Kabupaten bila ada yang perlu diperbaiki.</div>`;
+  const cellHtml = (g, r) => {
+    const c = cell[g.kelompok_id + ':' + r.rincian_id];
+    return edit ? `<input class="form-control form-control-sm text-end money matrix-input" inputmode="numeric" placeholder="—" aria-label="${esc(r.nama_rincian)} - ${esc(g.nama_kelompok)}" data-rincian="${esc(r.rincian_id)}" data-kelompok="${esc(g.kelompok_id)}" ${ada ? `data-orig="${c ? c.nominal : ''}"` : ''} value="${c ? Number(c.nominal).toLocaleString('id-ID') : ''}">`
+      : `<span class="d-block text-end ${c ? '' : 'text-muted'}">${c ? rp(c.nominal) : '—'}</span>`;
   };
+  const table = ready ? `<div class="table-responsive matrix-scroll"><table class="table table-bordered table-sm align-middle entry-matrix" id="entryMatrix">
+    <thead class="table-light"><tr><th class="sticky-indicator">Rincian</th>${d.kelompok.map(g => `<th class="group-col">${esc(g.nama_kelompok)}</th>`).join('')}<th class="group-col">Total</th></tr></thead>
+    <tbody>${mx.rows.map(r => `<tr><th class="sticky-indicator">${esc(r.nama_rincian)}</th>${d.kelompok.map(g => `<td>${cellHtml(g, r)}</td>`).join('')}<td class="text-end fw-semibold" data-row-total="${esc(r.rincian_id)}">${rp(r.total)}</td></tr>`).join('')}</tbody>
+    <tfoot class="table-light fw-bold"><tr><th class="sticky-indicator">Total Kelompok</th>${d.kelompok.map(g => `<td class="text-end" data-group-total="${esc(g.kelompok_id)}">${rp(mx.ringkasan.per_kelompok[g.kelompok_id])}</td>`).join('')}<td class="text-end" id="matrixGrand">${rp(mx.ringkasan.total)}</td></tr></tfoot></table></div>`
+    : '<div class="alert alert-warning">Belum ada rincian atau kelompok aktif. Hubungi Admin Kabupaten.</div>';
+  const reasons = ['Salah ketik / salah hitung', 'Data terlambat / baru dilengkapi', 'Revisi dari kelompok', 'Lainnya (jelaskan di catatan)'];
   $('view').innerHTML = `<div class="row g-2 mb-3 align-items-end">
-    <div class="col-6 col-md-2"><label class="form-label small mb-1" for="fb">Bulan</label><select id="fb" class="form-select">${optBln(f.b, 1)}</select></div>
-    <div class="col-6 col-md-2"><label class="form-label small mb-1" for="ft">Tahun</label><select id="ft" class="form-select">${optThn(f.t)}</select></div>
-    <div class="col-md-3"><label class="form-label small mb-1" for="eg">Lihat kelompok</label><select id="eg" class="form-select">${groupChoices(matrix.kelompok, groupId)}</select></div>
-    <div class="col-md-5 d-flex flex-wrap gap-2 justify-content-md-end"><button class="btn btn-primary" onclick="S.fm=null;run(entryForm)">+ Input Laporan Bulanan</button>${exBtns}</div>
-  </div>
-  <div class="small text-muted mb-2">Ringkasan ${esc(title)}</div>${cards(summary)}
-  <h6>Rincian per Kelompok — ${esc(S.user.nama_desa)}</h6>
-  <p class="small text-muted">Baris = indikator/rincian. Kolom = nama kelompok. Kolom terakhir = total. Tanda — berarti belum ada nilai yang diinput (berbeda dari Rp 0).</p>
-  ${groupMatrixTable(focus)}
-  <div class="d-flex justify-content-between align-items-center mt-4 mb-2"><h6 class="mb-0">Riwayat Nilai Terisi</h6><div class="d-flex gap-2">${detailBtns}</div></div>
-  <p class="small text-muted">Koreksi nominal dapat dilakukan pada bulan berjalan dan satu bulan sebelumnya. Periode lebih lama hanya dapat dikoreksi Admin.</p>
-  ${tbl(['Periode', 'Kelompok', 'Rincian', 'Nominal', 'Aksi'], rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, esc(nmGroup(t)), esc(t.nama_rincian) + ' ' + badge(t), N(t.nominal), t.boleh_edit ? `<button class="btn btn-sm btn-outline-primary" onclick="editOwnTrx('${esc(t.trx_id)}')">Edit</button>` : '<span class="text-muted small">Terkunci</span>']))}`;
-  bind(['fb', 'ft', 'eg'], () => { f.b = +$('fb').value; f.t = +$('ft').value; S.entryGroup = $('eg').value; run(vEntry); });
+    <div class="col-6 col-md-2"><label class="form-label small mb-1" for="lb">Bulan</label><select id="lb" class="form-select">${optBln(f.b)}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1" for="lt">Tahun</label><select id="lt" class="form-select">${optThn(f.t)}</select></div>
+    ${adm ? `<div class="col-md-3"><label class="form-label small mb-1" for="lw">Wilayah</label><select id="lw" class="form-select">${WILAYAH.map(x => `<option ${x === f.d ? 'selected' : ''}>${x}</option>`).join('')}</select></div>` : ''}
+    <div class="col d-flex flex-wrap gap-2 justify-content-md-end">${ada ? exBtns : ''}</div></div>
+  <h5 class="mb-2">Laporan ${label} — Wilayah ${esc(d.nama_desa)}</h5>${banner}
+  ${d.legacy ? `<div class="alert alert-info py-2 small">Ada ${d.legacy} data lama tanpa kelompok pada periode ini; tidak tampil di tabel dan tidak berubah.</div>` : ''}
+  ${edit && ready ? `<p class="small text-muted">Isi angka pada kotak yang sesuai. Kotak kosong (—) berarti tidak ada data; isi <b>0</b> bila memang Rp 0.${ada ? ' Kotak yang Anda ubah akan berwarna kuning.' : ''}</p>` : ''}
+  ${table}
+  ${edit && ada && ready ? `<h6 class="mt-4">Alasan perubahan</h6><div class="row g-2"><div class="col-md-6">${sel('rs', 'Alasan *', reasons, reasons[0])}</div><div class="col-md-6">${fld('rn', 'Catatan (wajib bila memilih Lainnya)')}</div></div>` : ''}
+  ${edit && !ada && ready ? `<h6 class="mt-4">Penandatangan</h6><div class="row g-2"><div class="col-md-6">${fld('sn', 'Nama Lengkap *')}</div><div class="col-md-6">${fld('sj', 'Jabatan *')}</div></div>
+    <label class="form-label small mb-1">Tanda tangan digital (opsional)</label><div><canvas id="sig" width="300" height="120" class="sig"></canvas></div>
+    <button type="button" id="sigClr" class="btn btn-sm btn-outline-secondary mt-1">Hapus tanda tangan</button>` : ''}
+  ${ada && sg ? `<p class="mt-3 mb-0 small">Penandatangan: <b>${esc(sg.nama)}</b> (${esc(sg.jabatan)})</p>` : ''}
+  ${edit && ready ? `<div class="mt-4"><button class="btn btn-primary btn-lg" id="sv">${ada ? 'Simpan Perubahan' : 'Simpan Laporan'}</button></div>` : ''}`;
+  bind(['lb', 'lt', 'lw'], () => { f.b = +$('lb').value; f.t = +$('lt').value; if ($('lw')) f.d = $('lw').value; run(vLaporan); });
+  if (!(edit && ready)) return;
+  const getSig = ada ? null : sigPad();
+  updateMatrixTotals();
+  $('sv').onclick = () => lockBtn($('sv'), ada ? 'Simpan Perubahan' : 'Simpan Laporan', async () => {
+    const inputs = [...document.querySelectorAll('#entryMatrix .matrix-input')];
+    const digits = i => i.value.replace(/\D/g, '');
+    const items = inputs.map(i => ({ rincian_id: i.dataset.rincian, kelompok_id: i.dataset.kelompok, nominal: digits(i) })).filter(i => i.nominal !== '');
+    if (!items.length) throw new Error('Isi minimal satu nominal.');
+    const base = { bulan: f.b, tahun: f.t, nama_desa: d.nama_desa, version: d.version, items };
+    if (!ada) {
+      const filled = new Set(items.map(i => i.kelompok_id));
+      if (d.kelompok.some(g => g.status === 'aktif' && !filled.has(g.kelompok_id))) throw new Error('Setiap kelompok harus memiliki minimal satu nominal, boleh angka 0.');
+      if (!v('sn') || !v('sj')) throw new Error('Nama dan jabatan penandatangan wajib diisi.');
+      await api('saveLaporanBulan', { ...base, nama_penandatangan: v('sn'), jabatan_penandatangan: v('sj'), ttd_data: getSig() });
+      toast('Laporan berhasil disimpan'); return vLaporan();
+    }
+    const ch = inputs.filter(i => (i.dataset.orig || '') !== digits(i));
+    if (!ch.length) throw new Error('Belum ada perubahan yang perlu disimpan.');
+    if (v('rs').startsWith('Lainnya') && !v('rn')) throw new Error('Isi catatan bila memilih alasan Lainnya.');
+    const reason = v('rs') + (v('rn') ? ' — ' + v('rn') : '');
+    const line = i => `<li><b>${esc(names['r' + i.dataset.rincian])}</b> · ${esc(names['g' + i.dataset.kelompok])}: ${i.dataset.orig ? rp(i.dataset.orig) : 'kosong'} → ${digits(i) === '' ? '<span class="text-danger">dihapus</span>' : rp(digits(i))}</li>`;
+    modal('Konfirmasi Perubahan', `<p>${ch.length} nilai akan diubah:</p><ul class="small">${ch.slice(0, 25).map(line).join('')}</ul>${ch.length > 25 ? `<p class="small text-muted">…dan ${ch.length - 25} lainnya.</p>` : ''}<p class="small mb-0">Alasan: ${esc(reason)}</p>`,
+      'Ya, Simpan', async () => {
+        await api('saveLaporanBulan', { ...base, edit_message: reason });
+        toast('Perubahan laporan tersimpan'); run(vLaporan);
+      });
+  });
 }
 
 function sigPad() {
@@ -218,86 +248,31 @@ function sigPad() {
   return () => dirty ? c.toDataURL('image/png') : '';
 }
 
-async function entryForm() {
-  const n = now(), f = S.fm || (S.fm = { b: (S.ef && S.ef.b) || n.b, t: (S.ef && S.ef.t) || n.t });
-  const [mm, gd, d] = await Promise.all([
-    api('getMasterRincian'), api('getMasterKelompok'), api('getEntryList', { bulan: f.b, tahun: f.t })
-  ]);
-  const ex = d.sudah_lapor, sg = d.penandatangan;
-  const active = mm.rincian.filter(m => m.status === 'aktif');
-  const used = new Set(d.transaksi.map(t => t.rincian_id));
-  const items = ex ? mm.rincian.filter(m => used.has(m.rincian_id)) : active;
-  if (ex) d.transaksi.forEach(t => {
-    if (!items.some(m => m.rincian_id === t.rincian_id)) items.push({rincian_id:t.rincian_id,nama_rincian:t.nama_rincian});
+const lastEditLabel = (b, t) => { const x = new Date(t, b + 1, 1); return BLN[x.getMonth()] + ' ' + x.getFullYear(); };
+const reportMatrix = (d, cell) => {
+  const kelompok = d.kelompok.map(k => ({ kelompok_id: k.kelompok_id, nama_kelompok: k.nama_kelompok }));
+  const rows = d.rincian.map(m => {
+    const values = {}; let total = 0;
+    kelompok.forEach(k => { const c = cell[k.kelompok_id + ':' + m.rincian_id]; if (c) { values[k.kelompok_id] = c.nominal; total += c.nominal; } });
+    return { rincian_id: m.rincian_id, nama_rincian: m.nama_rincian, values, total };
   });
-  const activeGroup = gd.kelompok.filter(g => g.status === 'aktif');
-  const usedGroups = new Set(d.transaksi.map(t => t.kelompok_id || '__lama__'));
-  const groups = ex ? gd.kelompok.filter(g => usedGroups.has(g.kelompok_id)) : activeGroup;
-  if (ex && usedGroups.has('__lama__')) groups.push({kelompok_id: '__lama__', nama_kelompok:'Belum dikelompokkan (data lama)'});
-  const map = {};
-  d.transaksi.forEach(t => map[(t.kelompok_id || '__lama__') + ':' + t.rincian_id] = Number(t.nominal));
-  const table = items.length && groups.length ? `<div class="table-responsive matrix-scroll"><table class="table table-bordered table-sm align-middle entry-matrix" id="entryMatrix">
-    <thead class="table-light"><tr><th class="sticky-indicator">Indikator / Rincian</th>${groups.map(g => `<th class="group-col">${esc(g.nama_kelompok)}</th>`).join('')}<th class="group-col">Total Indikator</th></tr></thead>
-    <tbody>${items.map(m => `<tr><th class="sticky-indicator">${esc(m.nama_rincian)}</th>${groups.map(g => {
-      const val = map[g.kelompok_id + ':' + m.rincian_id];
-      return `<td>${ex ? `<span class="d-block text-end">${val === undefined ? '—' : rp(val)}</span>` :
-        `<input class="form-control form-control-sm text-end money matrix-input" inputmode="numeric" aria-label="${esc(m.nama_rincian)} - ${esc(g.nama_kelompok)}" data-rincian="${esc(m.rincian_id)}" data-kelompok="${esc(g.kelompok_id)}" placeholder="—">`}</td>`;
-    }).join('')}<td class="text-end fw-semibold" data-row-total="${esc(m.rincian_id)}">${ex ? rp(d.transaksi.filter(t => t.rincian_id === m.rincian_id).reduce((a,t) => a + Number(t.nominal),0)) : rp(0)}</td></tr>`).join('')}</tbody>
-    <tfoot class="table-light fw-bold"><tr><th class="sticky-indicator">Total Kelompok</th>${groups.map(g => `<td class="text-end" data-group-total="${esc(g.kelompok_id)}">${ex ? rp(d.transaksi.filter(t => (t.kelompok_id || '__lama__') === g.kelompok_id).reduce((a,t)=>a+Number(t.nominal),0)) : rp(0)}</td>`).join('')}<td class="text-end" id="matrixGrand">${ex ? rp(d.total) : rp(0)}</td></tr></tfoot>
-  </table></div>` : '<div class="alert alert-warning">Belum ada rincian atau kelompok aktif. Hubungi Admin Kabupaten untuk mengisi Master Rincian dan Master Kelompok.</div>';
-  $('view').innerHTML = `<div class="card"><div class="card-body">
-    <h5 class="mb-3">Input Laporan Bulanan — Wilayah ${esc(S.user.nama_desa)}</h5>
-    <div class="row g-2 mb-3">
-      <div class="col-6 col-md-3"><label class="form-label small mb-1">Bulan</label><select id="pb" class="form-select">${optBln(f.b)}</select></div>
-      <div class="col-6 col-md-3"><label class="form-label small mb-1">Tahun</label><select id="pt" class="form-select">${optThn(f.t)}</select></div>
-      <div class="col-md-6"><label class="form-label small mb-1">Tanggal &amp; Waktu Input</label><div id="clk" class="fw-semibold pt-1"></div></div>
-    </div>
-    ${ex ? `<div class="alert alert-info">Laporan <b>${per(f.b, f.t)}</b> sudah pernah tersimpan${sg ? ' pada ' + esc(sg.timestamp_input) : ''}. Untuk koreksi nominal, kembali ke Riwayat Nilai Terisi pada menu Entry. Jika periode terkunci, hubungi Admin Kabupaten.</div>` : `<p class="text-muted small">Isi nominal untuk setiap kelompok pada indikator yang sesuai. Kotak kosong tidak disimpan, angka <b>0</b> dihitung sebagai nilai terisi. <b>Setiap kelompok wajib memiliki setidaknya satu nominal terisi.</b> Geser tabel ke samping pada HP.</p>`}
-    ${table}
-    ${ex ? `<p class="mt-3 mb-0 small">Penandatangan: <b>${esc(sg && sg.nama)}</b> (${esc(sg && sg.jabatan)})</p>` : `
-      <h6 class="mt-4">Penandatangan</h6>
-      <div class="row g-2"><div class="col-md-6">${fld('sn', 'Nama Lengkap *')}</div><div class="col-md-6">${fld('sj', 'Jabatan *')}</div></div>
-      <label class="form-label small mb-1">Tanda tangan digital (opsional)</label>
-      <div><canvas id="sig" width="300" height="120" class="sig"></canvas></div>
-      <button type="button" id="sigClr" class="btn btn-sm btn-outline-secondary mt-1">Hapus tanda tangan</button>`}
-    <div class="mt-4 d-flex gap-2">${ex || !items.length || !groups.length ? '' : '<button class="btn btn-primary" id="sv">Simpan Semua Kelompok</button>'}<button class="btn btn-light" onclick="S.fm=null;run(vEntry)">${ex ? 'Kembali' : 'Batal'}</button></div>
-  </div></div>`;
-  bind(['pb', 'pt'], () => { S.fm = { b: +$('pb').value, t: +$('pt').value }; S.rid = null; run(entryForm); });
-  const tick = () => $('clk') && ($('clk').textContent = new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) + ' WIB');
-  tick(); clearInterval(S.clk); S.clk = setInterval(tick, 1000);
-  if (!ex && items.length && groups.length) {
-    const getSig = sigPad();
-    updateMatrixTotals();
-    $('sv').onclick = () => lockBtn($('sv'), 'Simpan Semua Kelompok', async () => {
-      const it = [...document.querySelectorAll('#entryMatrix .matrix-input')]
-        .map(i => ({ rincian_id: i.dataset.rincian, kelompok_id: i.dataset.kelompok, nominal: i.value.replace(/\D/g, '') }))
-        .filter(i => i.nominal !== '');
-      if (!it.length) throw new Error('Isi minimal satu nominal.');
-      const filled = new Set(it.map(i => i.kelompok_id));
-      if (groups.some(g => !filled.has(g.kelompok_id))) throw new Error('Setiap kelompok harus memiliki minimal satu nominal, boleh angka 0.');
-      if (!v('sn') || !v('sj')) throw new Error('Nama dan jabatan penandatangan wajib diisi.');
-      S.rid = S.rid || (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '' + Math.random());
-      await api('submitBatchTransaksi', { bulan: f.b, tahun: f.t, items: it,
-        nama_penandatangan: v('sn'), jabatan_penandatangan: v('sj'), ttd_data: getSig(), client_request_id: S.rid });
-      S.rid = null; S.ef = { b: f.b, t: f.t }; S.fm = null;
-      toast('Laporan seluruh kelompok berhasil disimpan'); clearInterval(S.clk); await vEntry();
-    });
-  }
-}
+  const per_kelompok = {};
+  kelompok.forEach(k => per_kelompok[k.kelompok_id] = rows.reduce((a, r) => a + (r.values[k.kelompok_id] || 0), 0));
+  return { kelompok, rows, ringkasan: { per_kelompok, total: rows.reduce((a, r) => a + r.total, 0) } };
+};
 
 function updateMatrixTotals() {
   const table = $('entryMatrix');
   if (!table || !table.querySelector('.matrix-input')) return;
+  const num = i => Number(i.value.replace(/\D/g, '') || 0);
+  table.querySelectorAll('.matrix-input').forEach(i => i.classList.toggle('cell-changed', i.dataset.orig !== undefined && i.dataset.orig !== i.value.replace(/\D/g, '')));
   let grand = 0;
   table.querySelectorAll('tbody tr').forEach(tr => {
-    let sum = 0;
-    tr.querySelectorAll('.matrix-input').forEach(i => sum += Number(i.value.replace(/\D/g, '') || 0));
-    tr.querySelector('[data-row-total]').textContent = rp(sum);
-    grand += sum;
+    let sum = 0; tr.querySelectorAll('.matrix-input').forEach(i => sum += num(i));
+    tr.querySelector('[data-row-total]').textContent = rp(sum); grand += sum;
   });
   table.querySelectorAll('[data-group-total]').forEach(td => {
-    let sum = 0;
-    table.querySelectorAll('.matrix-input').forEach(i => { if (i.dataset.kelompok === td.dataset.groupTotal) sum += Number(i.value.replace(/\D/g, '') || 0); });
+    let sum = 0; table.querySelectorAll('.matrix-input').forEach(i => { if (i.dataset.kelompok === td.dataset.groupTotal) sum += num(i); });
     td.textContent = rp(sum);
   });
   $('matrixGrand').textContent = rp(grand);
@@ -348,10 +323,9 @@ async function vRekap() {
       <p class="small text-muted">Baris = indikator/rincian; kolom = nama kelompok di wilayah ${esc(f.d)}. Tanda — menunjukkan belum ada nilai yang diinput.</p>
       ${groupMatrixTable(focus)}
       <div class="d-flex justify-content-between align-items-center mt-4 mb-2"><h6 class="mb-0">Detail Nilai Terisi</h6><div class="d-flex flex-wrap gap-2">${detailBtns}</div></div>
-      ${tbl(['Periode', 'Kelompok', 'Rincian', 'Nominal', 'Waktu Input', ...(adm ? ['Aksi'] : [])],
-        rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, esc(nmGroup(t)), esc(t.nama_rincian) + ' ' + badge(t), N(t.nominal), `<small>${esc(t.timestamp_input)}</small>`,
-          ...(adm ? [`<button class="btn btn-sm btn-outline-primary" onclick="editTrx('${esc(t.trx_id)}')">Edit</button>`] : [])]),
-        `<tfoot class="fw-bold"><tr><td colspan="3" class="text-end">Grand Total</td><td>${N(focus.ringkasan.total)}</td><td colspan="${adm ? 2 : 1}"></td></tr></tfoot>`)}`;
+      ${tbl(['Periode', 'Kelompok', 'Rincian', 'Nominal', 'Waktu Input'],
+        rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, esc(nmGroup(t)), esc(t.nama_rincian) + ' ' + badge(t), N(t.nominal), `<small>${esc(t.timestamp_input)}</small>`]),
+        `<tfoot class="fw-bold"><tr><td colspan="3" class="text-end">Grand Total</td><td>${N(focus.ringkasan.total)}</td><td></td></tr></tfoot>`)}`;
   }
   $('view').innerHTML = `<div class="d-flex flex-wrap gap-2 mb-3 align-items-end">
     <div class="btn-group"><button class="btn btn-${f.m === 'mx' ? 'primary' : 'outline-primary'}" onclick="S.rf.m='mx';run(vRekap)">Matriks Gabungan</button><button class="btn btn-${f.m === 'ds' ? 'primary' : 'outline-primary'}" onclick="S.rf.m='ds';run(vRekap)">Per Wilayah</button></div>
@@ -359,7 +333,7 @@ async function vRekap() {
     <div><label class="form-label small mb-1" for="ft">Tahun</label><select id="ft" class="form-select">${optThn(f.t)}</select></div>
     ${f.m === 'ds' ? `<div><label class="form-label small mb-1" for="fd">Wilayah</label><select id="fd" class="form-select">${S.desa.map(x => `<option ${x == f.d ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
     <div><label class="form-label small mb-1" for="fg">Lihat kelompok</label><select id="fg" class="form-select">${groupOptions}</select></div>` : ''}
-    <span class="ms-auto d-flex flex-wrap gap-2">${exBtns}</span></div>${inner}`;
+    <span class="ms-auto d-flex flex-wrap gap-2">${adm && f.m === 'ds' ? '<button class="btn btn-primary" onclick="editLaporanAdmin()">✏️ Edit Laporan</button>' : ''}${exBtns}</span></div>${inner}`;
   bind(['fb', 'ft', 'fd', 'fg'], () => {
     f.b = +$('fb').value; f.t = +$('ft').value;
     if ($('fd')) {
@@ -371,36 +345,7 @@ async function vRekap() {
   });
 }
 
-function editOwnTrx(id) {
-  const t = (S.entryTransactions || []).find(x => x.trx_id === id);
-  if (!t || !t.boleh_edit) return toast('Transaksi tidak dapat diedit', 'warning');
-  modal('Koreksi Nominal — ' + t.nama_desa,
-    `<p class="small">${esc(per(t.bulan, t.tahun))} — ${esc(nmGroup(t))}<br>${esc(t.nama_rincian)}</p>
-     <div class="mb-2"><label class="form-label">Nominal</label><input id="en" class="form-control money text-end" inputmode="numeric" value="${Number(t.nominal).toLocaleString('id-ID')}"></div>
-     <div class="mb-2"><label class="form-label">Alasan perubahan *</label><textarea id="em" class="form-control" rows="3" maxlength="300" required></textarea></div>`,
-    'Simpan Perubahan', async () => {
-      if (!v('em')) throw new Error('Alasan perubahan wajib diisi.');
-      const nominal = v('en').replace(/\D/g, '');
-      if (!nominal) throw new Error('Nominal wajib diisi.');
-      await api('updateTransaksiOperator', {trx_id: id, rincian_id: t.rincian_id, kelompok_id: t.kelompok_id || '', nominal, edit_message: v('em')});
-      toast('Perubahan tersimpan'); run(vEntry);
-    });
-}
-
-function editTrx(id) {
-  const t = S.pd.find(x => x.trx_id === id);
-  if (!t) return toast('Transaksi tidak ditemukan', 'danger');
-  modal('Edit Transaksi — ' + t.nama_desa,
-    `<div class="mb-2"><label class="form-label small mb-1">Rincian</label><select id="er" class="form-select">${S.master.filter(m => m.status === 'aktif' || m.rincian_id === t.rincian_id).map(m => `<option value="${esc(m.rincian_id)}" ${m.rincian_id === t.rincian_id ? 'selected' : ''}>${esc(m.nama_rincian)}</option>`).join('')}</select></div>
-     <div class="mb-2"><label class="form-label small mb-1">Kelompok</label><select id="ek" class="form-select">${!t.kelompok_id ? '<option value="">Belum dikelompokkan (data lama)</option>' : ''}${(S.rekapGroups || []).filter(g => g.status === 'aktif' || g.kelompok_id === t.kelompok_id).map(g => `<option value="${esc(g.kelompok_id)}" ${g.kelompok_id === t.kelompok_id ? 'selected' : ''}>${esc(g.nama_kelompok)}</option>`).join('')}</select></div>
-     <div class="mb-2"><label class="form-label small mb-1">Nominal</label><input id="en" class="form-control money text-end" inputmode="numeric" value="${Number(t.nominal).toLocaleString('id-ID')}"></div>
-     <div class="mb-2"><label class="form-label small mb-1">Pesan Edit / Alasan Perubahan <span class="text-danger">*</span></label><textarea id="em" class="form-control" rows="2" placeholder="Contoh: Koreksi salah ketik nol sesuai bukti kuitansi"></textarea></div>`,
-    'Simpan Perubahan', async () => {
-      if (!v('em')) throw new Error('Alasan perubahan wajib diisi.');
-      await api('updateTransaksiAdmin', { trx_id: id, rincian_id: v('er'), kelompok_id: v('ek'), nominal: v('en').replace(/\D/g, ''), edit_message: v('em') });
-      toast('Perubahan tersimpan'); run(vRekap);
-    });
-}
+function editLaporanAdmin() { S.lp = { b: S.rf.b, t: S.rf.t, d: S.rf.d }; go('Laporan'); }
 
 // ---------- 4. Master Rincian (Admin) ----------
 async function vMaster() {

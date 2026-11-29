@@ -1,4 +1,4 @@
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbweax6EHJM-8kAe1k4ilZkLLJrSInRaA7_vdiazQzXQmi3WSWJJbvrR2fI8b_bAf83gqg/exec';
+const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwTlBZ48hqhFqRdUPz3x0e4IcByxzxhwJPB9sPzAcesBV5LSf7yQR2_ijXPnaRVQz0jjg/exec';
 
 const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const WILAYAH = ['Utara', 'Selatan', 'Timur', 'Barat1', 'Barat2', 'Barat3'];
@@ -8,7 +8,7 @@ const v = id => $(id).value.trim();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
 const N = x => `<span class="d-block text-end">${rp(x)}</span>`;
-const JABATAN = ['Kepala Desa', 'Sekretaris Desa', 'Bendahara Desa', 'Kaur Keuangan', 'Operator Desa', 'Admin Kabupaten', 'Staf Kabupaten', 'Viewer'];
+const JABATAN = ['Kepala Desa', 'Sekretaris Desa', 'Bendahara Desa', 'Kaur Keuangan', 'Operator Desa', 'Admin Kabupaten', 'KU Desa', 'KU Daerah', 'Staf Kabupaten', 'Viewer'];
 const jabSel = cur => sel('uj', 'Jabatan', [...new Set([...(cur && !JABATAN.includes(cur) ? [cur] : []), ...JABATAN])], cur || 'Operator Desa');
 const per = (b, t) => b ? BLN[b - 1] + ' ' + t : 'Tahun ' + t;
 const now = () => ({ b: new Date().getMonth() + 1, t: new Date().getFullYear() });
@@ -21,6 +21,7 @@ const cards = d => `<div class="row g-3 mb-3"><div class="col-md-6"><div class="
 const badge = t => t.diedit ? `<span class="badge bg-warning text-dark" title="${esc(t.edit_message)} — ${esc(t.edited_by)}, ${esc(t.edited_at)}" onclick="alert(this.title)">Diedit</span>` : '';
 const exBtns = '<button class="btn btn-outline-danger" onclick="exportPdf()">PDF Matriks</button><button class="btn btn-outline-success" onclick="exportXls()">Excel Matriks</button>';
 const detailBtns = '<button class="btn btn-sm btn-outline-danger" onclick="exportPdf(\'detail\')">PDF Detail</button><button class="btn btn-sm btn-outline-success" onclick="exportXls(\'detail\')">Excel Detail</button>';
+const rn = r => r.nama_rincian + (r.sifat === 'pengurang' ? ' (−)' : '');
 const nmGroup = t => t.nama_kelompok || 'Belum dikelompokkan (data lama)';
 // Matriks yang sama digunakan Admin, Viewer, dan Operator. Filter opsional
 // mempertahankan nilai aktual (termasuk 0 yang memang diinput) serta total.
@@ -37,14 +38,14 @@ const groupChoices = (groups, current) => '<option value="">Semua kelompok (matr
 const hasMatrixValue = (r, id) => Object.prototype.hasOwnProperty.call(r.values || {}, id);
 const matrixExport = (d, title, f, fn, signer) => ({
   title, sub: per(f.b, f.t), head: ['Nama Rincian', ...d.kelompok.map(k => k.nama_kelompok), 'Total'],
-  body: d.rows.map(r => [r.nama_rincian, ...d.kelompok.map(k => hasMatrixValue(r, k.kelompok_id) ? Number(r.values[k.kelompok_id]) : ''), r.total]),
+  body: d.rows.map(r => [rn(r), ...d.kelompok.map(k => hasMatrixValue(r, k.kelompok_id) ? Number(r.values[k.kelompok_id]) : ''), r.total]),
   foot: [['Grand Total', ...d.kelompok.map(k => d.ringkasan.per_kelompok[k.kelompok_id] || 0), d.ringkasan.total]],
   signer, fn
 });
 const groupMatrixTable = d => {
   if (!d.kelompok.length) return '<div class="alert alert-info">Belum ada kelompok untuk wilayah ini. Admin perlu menambahkan kelompok di Master Kelompok.</div>';
   const head = ['Nama Rincian', ...d.kelompok.map(g => esc(g.nama_kelompok)), 'Total'];
-  const body = d.rows.map(r => [esc(r.nama_rincian), ...d.kelompok.map(g => hasMatrixValue(r, g.kelompok_id) ? N(r.values[g.kelompok_id]) : '<span class="d-block text-end text-muted">—</span>'), N(r.total)]);
+  const body = d.rows.map(r => [esc(rn(r)), ...d.kelompok.map(g => hasMatrixValue(r, g.kelompok_id) ? N(r.values[g.kelompok_id]) : '<span class="d-block text-end text-muted">—</span>'), N(r.total)]);
   const foot = ['Grand Total', ...d.kelompok.map(g => N(d.ringkasan.per_kelompok[g.kelompok_id] || 0)), N(d.ringkasan.total)];
   return tbl(head, body, `<tfoot class="fw-bold table-light"><tr>${foot.map(c => `<td>${c}</td>`).join('')}</tr></tfoot>`);
 };
@@ -159,7 +160,7 @@ async function vDash() {
     ${op ? '' : `<div class="col-6 col-md-4"><select id="fr" class="form-select"><option value="">Semua rincian</option>${S.master.map(m => `<option value="${esc(m.rincian_id)}" ${m.rincian_id == f.r ? 'selected' : ''}>${esc(m.nama_rincian)}</option>`).join('')}</select></div>
     <div class="col-6 col-md-4"><select id="fd" class="form-select"><option value="">Semua wilayah</option>${S.desa.map(x => `<option ${x == f.d ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>`}
   </div>${cards(d)}
-  <div class="row g-3"><div class="col-lg-${op ? 12 : 6}"><h6>Per Rincian</h6>${tbl(['Rincian', 'Total Nominal'], d.per_rincian.map(r => [esc(r.nama_rincian), N(r.total)]))}</div>
+  <div class="row g-3"><div class="col-lg-${op ? 12 : 6}"><h6>Per Rincian</h6>${tbl(['Rincian', 'Total Nominal'], d.per_rincian.map(r => [esc(rn(r)), N(r.total)]))}</div>
   ${op ? '' : `<div class="col-lg-6"><h6>Per Wilayah <small class="text-muted">(${d.jumlah_wilayah_melapor} dari 6 operator melapor)</small></h6>${tbl(['Wilayah', 'Total Nominal'], d.per_desa.map(x => [esc(x.nama_desa), N(x.total)]))}</div>`}</div>
   ${d.per_kelompok && d.per_kelompok.length ? `<h6 class="mt-4">Rekap per Kelompok</h6>${tbl(['Wilayah', 'Kelompok', 'Total Nominal'], d.per_kelompok.map(g => [esc(g.nama_desa), esc(g.nama_kelompok), N(g.total)]))}` : ''}`;
   bind(['fb', 'ft', 'fr', 'fd'], () => { f.b = +$('fb').value; f.t = +$('ft').value; if ($('fr')) f.r = $('fr').value; if ($('fd')) f.d = $('fd').value; run(vDash); });
@@ -181,13 +182,13 @@ async function vLaporan() {
     : `<div class="alert alert-secondary py-2">🔒 Laporan <b>${label}</b> sudah melewati batas koreksi (2 bulan ke belakang). Hubungi Admin Kabupaten bila ada yang perlu diperbaiki.</div>`;
   const cellHtml = (g, r) => {
     const c = cell[g.kelompok_id + ':' + r.rincian_id];
-    return edit ? `<input class="form-control form-control-sm text-end money matrix-input" inputmode="numeric" placeholder="—" aria-label="${esc(r.nama_rincian)} - ${esc(g.nama_kelompok)}" data-rincian="${esc(r.rincian_id)}" data-kelompok="${esc(g.kelompok_id)}" ${ada ? `data-orig="${c ? c.nominal : ''}"` : ''} value="${c ? Number(c.nominal).toLocaleString('id-ID') : ''}">`
+    return edit ? `<input class="form-control form-control-sm text-end money matrix-input" inputmode="numeric" placeholder="—" aria-label="${esc(r.nama_rincian)} - ${esc(g.nama_kelompok)}" data-rincian="${esc(r.rincian_id)}" data-sifat="${esc(r.sifat || '')}" data-kelompok="${esc(g.kelompok_id)}" ${ada ? `data-orig="${c ? c.nominal : ''}"` : ''} value="${c ? Number(c.nominal).toLocaleString('id-ID') : ''}">`
       : `<span class="d-block text-end ${c ? '' : 'text-muted'}">${c ? rp(c.nominal) : '—'}</span>`;
   };
   const table = ready ? `<div class="table-responsive matrix-scroll"><table class="table table-bordered table-sm align-middle entry-matrix" id="entryMatrix">
     <thead class="table-light"><tr><th class="sticky-indicator">Rincian</th>${d.kelompok.map(g => `<th class="group-col">${esc(g.nama_kelompok)}</th>`).join('')}<th class="group-col">Total</th></tr></thead>
-    <tbody>${mx.rows.map(r => `<tr><th class="sticky-indicator">${esc(r.nama_rincian)}</th>${d.kelompok.map(g => `<td>${cellHtml(g, r)}</td>`).join('')}<td class="text-end fw-semibold" data-row-total="${esc(r.rincian_id)}">${rp(r.total)}</td></tr>`).join('')}</tbody>
-    <tfoot class="table-light fw-bold"><tr><th class="sticky-indicator">Total Kelompok</th>${d.kelompok.map(g => `<td class="text-end" data-group-total="${esc(g.kelompok_id)}">${rp(mx.ringkasan.per_kelompok[g.kelompok_id])}</td>`).join('')}<td class="text-end" id="matrixGrand">${rp(mx.ringkasan.total)}</td></tr></tfoot></table></div>`
+    <tbody>${mx.rows.map(r => `<tr class="${r.sifat === 'pengurang' ? 'row-minus' : ''}"><th class="sticky-indicator">${esc(rn(r))}</th>${d.kelompok.map(g => `<td>${cellHtml(g, r)}</td>`).join('')}<td class="text-end fw-semibold" data-row-total="${esc(r.rincian_id)}">${rp(r.total)}</td></tr>`).join('')}</tbody>
+    <tfoot class="table-light fw-bold"><tr><th class="sticky-indicator">Total Bersih</th>${d.kelompok.map(g => `<td class="text-end" data-group-total="${esc(g.kelompok_id)}">${rp(mx.ringkasan.per_kelompok[g.kelompok_id])}</td>`).join('')}<td class="text-end" id="matrixGrand">${rp(mx.ringkasan.total)}</td></tr></tfoot></table></div>`
     : '<div class="alert alert-warning">Belum ada rincian atau kelompok aktif. Hubungi Admin Kabupaten.</div>';
   const reasons = ['Salah ketik / salah hitung', 'Data terlambat / baru dilengkapi', 'Revisi dari kelompok', 'Lainnya (jelaskan di catatan)'];
   $('view').innerHTML = `<div class="row g-2 mb-3 align-items-end">
@@ -197,7 +198,7 @@ async function vLaporan() {
     <div class="col d-flex flex-wrap gap-2 justify-content-md-end">${ada ? exBtns : ''}</div></div>
   <h5 class="mb-2">Laporan ${label} — Wilayah ${esc(d.nama_desa)}</h5>${banner}
   ${d.legacy ? `<div class="alert alert-info py-2 small">Ada ${d.legacy} data lama tanpa kelompok pada periode ini; tidak tampil di tabel dan tidak berubah.</div>` : ''}
-  ${edit && ready ? `<p class="small text-muted">Isi angka pada kotak yang sesuai. Kotak kosong (—) berarti tidak ada data; isi <b>0</b> bila memang Rp 0.${ada ? ' Kotak yang Anda ubah akan berwarna kuning.' : ''}</p>` : ''}
+  ${edit && ready ? `<p class="small text-muted">Isi angka pada kotak yang sesuai. Kotak kosong (—) berarti tidak ada data; isi <b>0</b> bila memang Rp 0.${mx.rows.some(r => r.sifat === 'pengurang') ? ' Baris bertanda <b>(−)</b> adalah pengurang: nilainya dikurangkan dari total kelompok.' : ''}${ada ? ' Kotak yang Anda ubah akan berwarna kuning.' : ''}</p>` : ''}
   ${table}
   ${edit && ada && ready ? `<h6 class="mt-4">Alasan perubahan</h6><div class="row g-2"><div class="col-md-6">${sel('rs', 'Alasan *', reasons, reasons[0])}</div><div class="col-md-6">${fld('rn', 'Catatan (wajib bila memilih Lainnya)')}</div></div>` : ''}
   ${edit && !ada && ready ? `<h6 class="mt-4">Penandatangan</h6><div class="row g-2"><div class="col-md-6">${fld('sn', 'Nama Lengkap *')}</div><div class="col-md-6">${fld('sj', 'Jabatan *')}</div></div>
@@ -254,26 +255,26 @@ const reportMatrix = (d, cell) => {
   const rows = d.rincian.map(m => {
     const values = {}; let total = 0;
     kelompok.forEach(k => { const c = cell[k.kelompok_id + ':' + m.rincian_id]; if (c) { values[k.kelompok_id] = c.nominal; total += c.nominal; } });
-    return { rincian_id: m.rincian_id, nama_rincian: m.nama_rincian, values, total };
+    return { rincian_id: m.rincian_id, nama_rincian: m.nama_rincian, sifat: m.sifat, values, total };
   });
-  const per_kelompok = {};
-  kelompok.forEach(k => per_kelompok[k.kelompok_id] = rows.reduce((a, r) => a + (r.values[k.kelompok_id] || 0), 0));
-  return { kelompok, rows, ringkasan: { per_kelompok, total: rows.reduce((a, r) => a + r.total, 0) } };
+  const sg = r => r.sifat === 'pengurang' ? -1 : 1, per_kelompok = {};
+  kelompok.forEach(k => per_kelompok[k.kelompok_id] = rows.reduce((a, r) => a + sg(r) * (r.values[k.kelompok_id] || 0), 0));
+  return { kelompok, rows, ringkasan: { per_kelompok, total: kelompok.reduce((a, k) => a + per_kelompok[k.kelompok_id], 0) } };
 };
 
 function updateMatrixTotals() {
   const table = $('entryMatrix');
   if (!table || !table.querySelector('.matrix-input')) return;
-  const num = i => Number(i.value.replace(/\D/g, '') || 0);
+  const num = i => Number(i.value.replace(/\D/g, '') || 0), sg = i => i.dataset.sifat === 'pengurang' ? -1 : 1;
   table.querySelectorAll('.matrix-input').forEach(i => i.classList.toggle('cell-changed', i.dataset.orig !== undefined && i.dataset.orig !== i.value.replace(/\D/g, '')));
-  let grand = 0;
   table.querySelectorAll('tbody tr').forEach(tr => {
     let sum = 0; tr.querySelectorAll('.matrix-input').forEach(i => sum += num(i));
-    tr.querySelector('[data-row-total]').textContent = rp(sum); grand += sum;
+    tr.querySelector('[data-row-total]').textContent = rp(sum);
   });
+  let grand = 0;
   table.querySelectorAll('[data-group-total]').forEach(td => {
-    let sum = 0; table.querySelectorAll('.matrix-input').forEach(i => { if (i.dataset.kelompok === td.dataset.groupTotal) sum += num(i); });
-    td.textContent = rp(sum);
+    let sum = 0; table.querySelectorAll('.matrix-input').forEach(i => { if (i.dataset.kelompok === td.dataset.groupTotal) sum += sg(i) * num(i); });
+    td.textContent = rp(sum); grand += sum;
   });
   $('matrixGrand').textContent = rp(grand);
 }
@@ -292,10 +293,10 @@ async function vRekap() {
     const D = mx.desa, R = mx.ringkasan;
     const grand = ['Grand Total', ...D.map(x => R.per_desa[x] || 0), R.total];
     const head = ['Nama Rincian', ...D, 'Total'];
-    S.ex = { title: 'Rekap Keuangan Seluruh Wilayah', sub: per(f.b, f.t), head,
-      body: mx.rows.map(r => [r.nama_rincian, ...D.map(x => r.values[x] || 0), r.total]), foot: [grand],
-      signer: { nama: S.user.nama_lengkap, jabatan: S.user.jabatan, ttd_data: '' }, fn: `Rekap_${f.t}-${f.b}` };
-    inner = `<h6>Matriks Seluruh Wilayah</h6>` + tbl(head.map(esc), mx.rows.map(r => [esc(r.nama_rincian), ...D.map(x => N(r.values[x] || 0)), N(r.total)]),
+    S.ex = { title: 'Rekap Penerimaan se-Daerah Blora', sub: per(f.b, f.t), head,
+      body: mx.rows.map(r => [rn(r), ...D.map(x => r.values[x] || 0), r.total]), foot: [grand],
+      signer: { nama: S.user.nama_lengkap, jabatan: 'KU Daerah', ttd_data: '' }, fn: `Rekap_${f.t}-${f.b}` };
+    inner = `<h6>Rekap Penerimaan se-Daerah Blora</h6>` + tbl(head.map(esc), mx.rows.map(r => [esc(rn(r)), ...D.map(x => N(r.values[x] || 0)), N(r.total)]),
       `<tfoot class="fw-bold"><tr>${grand.map((c, i) => `<td>${i ? N(c) : c}</td>`).join('')}</tr></tfoot>`);
   } else if (f.d) {
     const [p, g] = await Promise.all([
@@ -315,7 +316,7 @@ async function vRekap() {
     S.exDetail = {
       title: 'Laporan Detail ' + title, sub: per(f.b, f.t),
       head: ['Periode', 'Kelompok', 'Rincian', 'Nominal', 'Waktu Input'],
-      body: rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, nmGroup(t), t.nama_rincian, t.nominal, t.timestamp_input]),
+      body: rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, nmGroup(t), t.nama_rincian + (t.sifat === 'pengurang' ? ' (−)' : ''), t.nominal, t.timestamp_input]),
       foot: [['', '', 'Grand Total', focus.ringkasan.total, '']], signer: p.penandatangan,
       fn: `Detail_${f.d}_${f.g || 'Semua'}_${f.t}-${f.b}`
     };
@@ -324,7 +325,7 @@ async function vRekap() {
       ${groupMatrixTable(focus)}
       <div class="d-flex justify-content-between align-items-center mt-4 mb-2"><h6 class="mb-0">Detail Nilai Terisi</h6><div class="d-flex flex-wrap gap-2">${detailBtns}</div></div>
       ${tbl(['Periode', 'Kelompok', 'Rincian', 'Nominal', 'Waktu Input'],
-        rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, esc(nmGroup(t)), esc(t.nama_rincian) + ' ' + badge(t), N(t.nominal), `<small>${esc(t.timestamp_input)}</small>`]),
+        rows.map(t => [BLN[t.bulan - 1] + ' ' + t.tahun, esc(nmGroup(t)), esc(t.nama_rincian) + (t.sifat === 'pengurang' ? ' (−)' : '') + ' ' + badge(t), N(t.nominal), `<small>${esc(t.timestamp_input)}</small>`]),
         `<tfoot class="fw-bold"><tr><td colspan="3" class="text-end">Grand Total</td><td>${N(focus.ringkasan.total)}</td><td></td></tr></tfoot>`)}`;
   }
   $('view').innerHTML = `<div class="d-flex flex-wrap gap-2 mb-3 align-items-end">
@@ -351,16 +352,16 @@ function editLaporanAdmin() { S.lp = { b: S.rf.b, t: S.rf.t, d: S.rf.d }; go('La
 async function vMaster() {
   S.master = (await api('getMasterRincian')).rincian;
   $('view').innerHTML = `<div class="d-flex justify-content-between mb-3"><h5 class="mb-0">Master Rincian</h5><button class="btn btn-primary" onclick="masterForm()">+ Tambah Rincian</button></div>
-    <p class="small text-muted">Kode rincian bersifat netral (R001, R002, ...), tanpa jenis pemasukan atau pengeluaran.</p>
-    ${tbl(['Urutan', 'Kode', 'Nama Rincian', 'Status', 'Aksi'], S.master.map(m => [m.urutan, esc(m.kode_rincian), esc(m.nama_rincian), `<span class="badge bg-${m.status === 'aktif' ? 'primary' : 'secondary'}">${esc(m.status)}</span>`, `<button class="btn btn-sm btn-outline-primary" onclick="masterForm('${esc(m.rincian_id)}')">Edit</button>`]))}`;
+    <p class="small text-muted">Kode rincian bersifat netral (R001, R002, ...), tanpa jenis pemasukan atau pengeluaran. Rincian bersifat <b>Pengurang</b> (misalnya Transport) dikurangkan dari total kelompok; sisanya dijumlahkan.</p>
+    ${tbl(['Urutan', 'Kode', 'Nama Rincian', 'Sifat', 'Status', 'Aksi'], S.master.map(m => [m.urutan, esc(m.kode_rincian), esc(m.nama_rincian), m.sifat === 'pengurang' ? '<span class="badge bg-danger">Pengurang (−)</span>' : '<span class="badge bg-light text-dark border">Penambah</span>', `<span class="badge bg-${m.status === 'aktif' ? 'primary' : 'secondary'}">${esc(m.status)}</span>`, `<button class="btn btn-sm btn-outline-primary" onclick="masterForm('${esc(m.rincian_id)}')">Edit</button>`]))}`;
 }
 
 function masterForm(id) {
-  const m = S.master.find(x => x.rincian_id === id) || { urutan: '', kode_rincian: '', nama_rincian: '', status: 'aktif' };
+  const m = S.master.find(x => x.rincian_id === id) || { urutan: '', kode_rincian: '', nama_rincian: '', status: 'aktif', sifat: 'tambah' };
   modal(id ? 'Edit Rincian' : 'Tambah Rincian',
-    fld('mu', 'Urutan (kosongkan = paling akhir)', m.urutan, 'number') + fld('mk', 'Kode (kosongkan = otomatis, contoh R001)', m.kode_rincian) + fld('mn', 'Nama Rincian *', m.nama_rincian) + sel('ms', 'Status', ['aktif', 'nonaktif'], m.status),
+    fld('mu', 'Urutan (kosongkan = paling akhir)', m.urutan, 'number') + fld('mk', 'Kode (kosongkan = otomatis, contoh R001)', m.kode_rincian) + fld('mn', 'Nama Rincian *', m.nama_rincian) + sel('mf', 'Sifat (tambah = dijumlahkan, pengurang = dikurangkan dari total kelompok)', ['tambah', 'pengurang'], m.sifat || 'tambah') + sel('ms', 'Status', ['aktif', 'nonaktif'], m.status),
     'Simpan', async () => {
-      await api('saveMasterRincian', { mode: id ? 'edit' : 'add', rincian_id: id, urutan: v('mu'), kode_rincian: v('mk'), nama_rincian: v('mn'), status: v('ms') });
+      await api('saveMasterRincian', { mode: id ? 'edit' : 'add', rincian_id: id, urutan: v('mu'), kode_rincian: v('mk'), nama_rincian: v('mn'), sifat: v('mf'), status: v('ms') });
       toast('Rincian tersimpan'); run(vMaster);
     });
 }
@@ -447,7 +448,7 @@ function resetPw(id) {
 // ---------- Ekspor ----------
 function exportXls(which = 'matrix') {
   const e = which === 'detail' ? S.exDetail : S.ex; if (!e) return toast('Belum ada data untuk diekspor', 'warning');
-  const ws = XLSX.utils.aoa_to_sheet([['PEMERINTAH KABUPATEN BLORA'], [e.title], [e.sub], [], e.head, ...e.body, ...(e.foot || [])]), wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([['DAERAH BLORA'], [e.title], [e.sub], [], e.head, ...e.body, ...(e.foot || [])]), wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Laporan'); XLSX.writeFile(wb, e.fn + '.xlsx');
 }
 
@@ -456,20 +457,25 @@ function exportPdf(which = 'matrix') {
   const d = new window.jspdf.jsPDF({ orientation: e.head.length > 5 ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' }), W = d.internal.pageSize.getWidth();
   const f = r => r.map(c => typeof c === 'number' ? c.toLocaleString('id-ID') : c), cs = {};
   ((e.body && e.body[0]) || (e.foot && e.foot[0]) || []).forEach((c, i) => { if (typeof c === 'number') cs[i] = { halign: 'right' }; });
-  d.setFont('helvetica', 'bold'); d.setFontSize(12); d.text('PEMERINTAH KABUPATEN BLORA', W / 2, 14, { align: 'center' });
+  d.setFont('helvetica', 'bold'); d.setFontSize(12); d.text('DAERAH BLORA', W / 2, 14, { align: 'center' });
   d.setFontSize(11); d.text(e.title.toUpperCase(), W / 2, 20, { align: 'center' });
   d.setFont('helvetica', 'normal'); d.setFontSize(10); d.text('Periode: ' + e.sub, W / 2, 26, { align: 'center' });
   d.setLineWidth(.6); d.line(14, 29, W - 14, 29);
   d.autoTable({ startY: 33, head: [e.head], body: e.body.map(f), foot: e.foot.map(f), styles: { fontSize: 8.5 }, headStyles: { fillColor: [21, 83, 50] }, footStyles: { fillColor: [230, 230, 230], textColor: 0 }, columnStyles: cs, horizontalPageBreak: true, horizontalPageBreakRepeat: 0 });
-  let y = d.lastAutoTable.finalY + 12; const x = W - 75;
+  let y = d.lastAutoTable.finalY + 12;
   if (y > d.internal.pageSize.getHeight() - 60) { d.addPage(); y = 20; }
-  d.setFontSize(10); d.text('Blora, ' + new Date().toLocaleDateString('id-ID', { dateStyle: 'long' }), x, y);
-  const s = e.signer;
-  if (s) {
-    d.text(s.jabatan || '', x, y + 5);
-    if (s.ttd_data) d.addImage(s.ttd_data, 'PNG', x, y + 7, 40, 16);
-    d.setFont('helvetica', 'bold'); d.text(s.nama || '', x, y + 30);
-  }
+  // Pengesahan: kiri Pembina 994, tengah Penerima KIDA Blora, kanan penandatangan laporan (KU Desa / KU Daerah).
+  const cw = (W - 28) / 3, cx = [14 + cw / 2, 14 + cw * 1.5, 14 + cw * 2.5], s = e.signer || {};
+  const jab = s.jabatan === 'Admin Kabupaten' ? 'KU Daerah' : (s.jabatan || '');
+  d.setFont('helvetica', 'normal'); d.setFontSize(10);
+  d.text('Blora, ' + new Date().toLocaleDateString('id-ID', { dateStyle: 'long' }), cx[2], y, { align: 'center' });
+  d.text('Pembina 994', cx[0], y + 5, { align: 'center' });
+  d.text('Penerima KIDA Blora', cx[1], y + 5, { align: 'center' });
+  d.text(jab, cx[2], y + 5, { align: 'center' });
+  if (s.ttd_data) d.addImage(s.ttd_data, 'PNG', cx[2] - 20, y + 7, 40, 16);
+  d.text('(..............................)', cx[0], y + 30, { align: 'center' });
+  d.text('(..............................)', cx[1], y + 30, { align: 'center' });
+  d.setFont('helvetica', 'bold'); d.text(s.nama || '', cx[2], y + 30, { align: 'center' });
   d.save(e.fn + '.pdf');
 }
 

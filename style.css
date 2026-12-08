@@ -61,3 +61,4 @@ body { background: #f5f6e8; color: #1d2b24; }
 
 .cell-changed { background: #fff3b0 !important; border-color: #D1A505 !important; }
 .entry-matrix tr.row-minus th, .entry-matrix tr.row-minus td { background: #fdecea; }
+tr.row-minus > th, tr.row-minus > td { background: #fdecea !important; }
